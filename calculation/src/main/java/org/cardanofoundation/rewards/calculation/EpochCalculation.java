@@ -35,6 +35,33 @@ public class EpochCalculation {
                                                                   final HashSet<String> sharedPoolRewardAddressesWithoutReward,
                                                                   final HashSet<String> deregisteredAccountsOnEpochBoundary,
                                                                   final NetworkConfig networkConfig) {
+        return calculateEpochRewardPots(epoch, reserveInPreviousEpoch, treasuryInPreviousEpoch,
+                protocolParameters, epochInfo, retiredPools, deregisteredAccounts, mirCertificates,
+                poolsThatProducedBlocksInEpoch, poolHistories, lateDeregisteredAccounts,
+                registeredAccountsSinceLastEpoch, registeredAccountsUntilNow,
+                sharedPoolRewardAddressesWithoutReward, deregisteredAccountsOnEpochBoundary, networkConfig, null);
+    }
+
+    /**
+     * Supply Dijkstra pool rules for the translated reward update or subsequent Dijkstra epochs.
+     * The original overload always uses the historical pool calculation.
+     */
+    public static EpochCalculationResult calculateEpochRewardPots(final int epoch,
+                                                                  final BigInteger reserveInPreviousEpoch,
+                                                                  final BigInteger treasuryInPreviousEpoch,
+                                                                  final ProtocolParameters protocolParameters, final Epoch epochInfo,
+                                                                  final Set<RetiredPool> retiredPools,
+                                                                  final HashSet<String> deregisteredAccounts,
+                                                                  final List<MirCertificate> mirCertificates,
+                                                                  final List<String> poolsThatProducedBlocksInEpoch,
+                                                                  final List<PoolState> poolHistories,
+                                                                  final HashSet<String> lateDeregisteredAccounts,
+                                                                  final HashSet<String> registeredAccountsSinceLastEpoch,
+                                                                  final HashSet<String> registeredAccountsUntilNow,
+                                                                  final HashSet<String> sharedPoolRewardAddressesWithoutReward,
+                                                                  final HashSet<String> deregisteredAccountsOnEpochBoundary,
+                                                                  final NetworkConfig networkConfig,
+                                                                  final DijkstraPoolRewards dijkstra) {
         final EpochCalculationResult epochCalculationResult = EpochCalculationResult.builder().epoch(epoch).build();
 
         if (epoch < networkConfig.getShelleyStartEpoch()) {
@@ -137,7 +164,17 @@ public class EpochCalculation {
             PoolRewardCalculationResult poolRewardCalculationResult = PoolRewardCalculationResult
                     .builder().poolId(poolId).epoch(epoch).poolReward(BigInteger.ZERO).build();
 
-            if(poolState != null) {
+            if (dijkstra != null) {
+                // The ledger iterates the go snapshot. A producer outside it still contributes
+                // to blocksInEpoch, but has no reward entry for this snapshot.
+                if (poolState == null) {
+                    i++;
+                    continue;
+                }
+                poolRewardCalculationResult = dijkstra.calculatePoolRewardInEpoch(poolState, blocksInEpoch,
+                        adaInCirculation, activeStakeInEpoch, stakePoolRewardsPot,
+                        registeredAccountsSinceLastEpoch, deregisteredAccounts, lateDeregisteredAccounts);
+            } else if (poolState != null) {
                 // Get the reward addresses of the pool and the reward addresses of its delegators
                 final HashSet<String> stakeAddresses = new HashSet<>();
                 stakeAddresses.add(poolState.getRewardAddress());
