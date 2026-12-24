@@ -134,6 +134,53 @@ the validation package is used to get the needed data (e.g. registration/deregis
 from the data provider and execute the calculation. Furthermore, the validation package is used to compare the calculated
 values with the actual values using DB Sync as ground truth.
 
+#### Dijkstra pool rewards
+
+Existing callers keep the historical calculation. To opt in, pass a
+[DijkstraPoolRewards](calculation/src/main/java/org/cardanofoundation/rewards/calculation/DijkstraPoolRewards.java)
+as the last argument to `EpochCalculation.calculateEpochRewardPots`. Streaming
+callers can use `rules.calculatePoolRewardInEpoch` directly. For example, a
+snapshot with a leverage cap of 3/2 and a minimum margin of 1/100 uses
+
+```java
+var rules = new DijkstraPoolRewards(
+        previousMajor, previousParams.getOptimalPoolCount(), a0,
+        Ratio.of(BigInteger.valueOf(3), BigInteger.TWO), minCostInLovelace,
+        Ratio.of(BigInteger.ONE, BigInteger.valueOf(100)),
+        pool -> marginsByPoolId.get(pool.getPoolId()));
+```
+
+Use the **previous** protocol parameters for the reward update. The rules
+supply the exact pool inputs (`nOpt`, `a0`, leverage, cost and margin floors).
+The existing protocol parameters still supply expansion and treasury rates
+and decentralisation (zero in Dijkstra). Use `Ratio.of(numerator, denominator)`
+for the original influence and certificate margins. `Ratio.from(BigDecimal)`
+is suitable for exact terminating decimals. Rounded decimal results are for
+display only.
+
+* [CIP-0050](https://cips.cardano.org/cip/CIP-0050) limits the stake used in
+  the pool maximum to the declared pledge times leverage. Pass `null` for an
+  absent or cleared cap. Performance and reward shares use the actual stake.
+* [CIP-0023](https://cips.cardano.org/cip/CIP-0023) applies the higher of
+  the registered and minimum values for both cost and margin at PV12+.
+  The first translated PV11 parameter set can already carry leverage while
+  retaining the registered cost and margin. Keep ordinary Conway calls on
+  the original API.
+* Supply the complete **go** stake snapshot, fees and block counts used by
+  the [reward update](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/shelley/impl/src/Cardano/Ledger/Shelley/LedgerState/PulsingReward.hs#L98-L154).
+  Include registered pool reward accounts and final deregistrations at
+  reward application. A producer outside the go snapshot counts toward total
+  blocks but earns no reward.
+* When building future snapshots, follow the [Dijkstra epoch order](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/dijkstra/impl/src/Cardano/Ledger/Dijkstra/Rules/Epoch.hs#L227-L257).
+  Retire pools using active parameters, apply refunds and treasury withdrawals,
+  take the mark snapshot, then activate future pool parameters. Include direct
+  deposits and remaining balances after partial withdrawals in delegated
+  stake. These account movements are distinct from earned rewards.
+
+The reference is cardano-node 11.3.0, cardano-ledger `3fba3781`
+([pool maximum](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/libs/cardano-ledger-core/src/Cardano/Ledger/State/SnapShots.hs#L140-L165),
+[reward splits](https://github.com/IntersectMBO/cardano-ledger/blob/3fba378154ad704ad9988594c4bc4427b65a6d5b/eras/shelley/impl/src/Cardano/Ledger/Shelley/Rewards.hs#L294-L385)).
+
 #### Data Provider
 
 The pool rewards calculation and also the treasury calculation requires a data provider to perform the calculation.
