@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/cardano-foundation/cf-java-rewards-calculation/compare/v1.0.2...v1.1.0) (2026-12-29)
+
+
+### Features
+
+* **calculation:** support Dijkstra pledge leverage and reward-time pool floors ([bdff7fb](https://github.com/cardano-foundation/cf-java-rewards-calculation/commit/bdff7fbe9a9b3942fbde1c757ad6df421144708c))
+* **calculation:** support Dijkstra pledge leverage and reward-time pool floors ([1f3c69c](https://github.com/cardano-foundation/cf-java-rewards-calculation/commit/1f3c69c9011a805b0c3f0c004231ff3e6be2ccbc))
+
 ## [1.0.2](https://github.com/cardano-foundation/cf-java-rewards-calculation/compare/v1.0.1...v1.0.2) (2026-06-06)
 
 
