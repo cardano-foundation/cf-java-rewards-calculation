@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DijkstraPoolRewards.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">cf-rewards-validation</a> &gt; <a href="../index.html" class="el_bundle">cf-rewards-calculation</a> &gt; <a href="index.source.html" class="el_package">org.cardanofoundation.rewards.calculation</a> &gt; <span class="el_source">DijkstraPoolRewards.java</span></div><h1>DijkstraPoolRewards.java</h1><pre class="source lang-java linenums">package org.cardanofoundation.rewards.calculation;
+
+import org.cardanofoundation.rewards.calculation.domain.Delegator;
+import org.cardanofoundation.rewards.calculation.domain.PoolRewardCalculationResult;
+import org.cardanofoundation.rewards.calculation.domain.PoolState;
+import org.cardanofoundation.rewards.calculation.domain.Reward;
+import org.cardanofoundation.rewards.calculation.util.Ratio;
+
+import java.math.BigInteger;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Function;
+
+import static java.math.BigInteger.ZERO;
+import static java.math.BigInteger.valueOf;
+import static java.util.Objects.requireNonNull;
+import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.divide;
+
+/**
+ * Pool rules for cardano-node 11.3.0 (cardano-ledger 3fba3781, SnapShots.hs and Shelley/Rewards.hs).
+ * Use the previous protocol parameters consumed by the reward update. The first translated
+ * set may still have major version 11 and already contain a leverage cap.
+ *
+ * @param protocolMajor major version of the previous parameters (11 during translation, then 12+)
+ * @param optimalPoolCount target number of pools (nOpt)
+ * @param poolOwnerInfluence exact pledge influence (a0)
+ * @param maxPledgeLeverage optional CIP-50 multiplier, null for no limit
+ * @param minPoolCost minimum fixed cost in lovelace
+ * @param minPoolMargin minimum operator margin in [0, 1]
+ * @param registeredMargin returns the original certificate fraction from the stake snapshot
+ */
+<span class="nc" id="L32">public record DijkstraPoolRewards(int protocolMajor, int optimalPoolCount, Ratio poolOwnerInfluence,</span>
+                                  Ratio maxPledgeLeverage, BigInteger minPoolCost, Ratio minPoolMargin,
+                                  Function&lt;PoolState, Ratio&gt; registeredMargin) {
+<span class="nc" id="L35">    public DijkstraPoolRewards {</span>
+<span class="nc bnc" id="L36" title="All 6 branches missed.">        if (protocolMajor &lt; 11 || optimalPoolCount &lt;= 0 || poolOwnerInfluence.numerator().signum() &lt; 0</span>
+<span class="nc bnc" id="L37" title="All 2 branches missed.">                || minPoolCost.signum() &lt; 0) {</span>
+<span class="nc" id="L38">            throw new IllegalArgumentException(&quot;Invalid Dijkstra reward parameters&quot;);</span>
+        }
+<span class="nc bnc" id="L40" title="All 4 branches missed.">        if (maxPledgeLeverage != null &amp;&amp; maxPledgeLeverage.compareTo(Ratio.ONE) &lt; 0) {</span>
+<span class="nc" id="L41">            throw new IllegalArgumentException(&quot;Maximum pledge leverage must be at least one&quot;);</span>
+        }
+<span class="nc" id="L43">        checkMargin(minPoolMargin);</span>
+<span class="nc" id="L44">        requireNonNull(registeredMargin);</span>
+<span class="nc" id="L45">    }</span>
+
+    private static void checkMargin(Ratio margin) {
+<span class="nc bnc" id="L48" title="All 4 branches missed.">        if (margin.numerator().signum() &lt; 0 || margin.compareTo(Ratio.ONE) &gt; 0) {</span>
+<span class="nc" id="L49">            throw new IllegalArgumentException(&quot;Pool margin must be between zero and one&quot;);</span>
+        }
+<span class="nc" id="L51">    }</span>
+
+    // maxPool' caps only sigma. Use the declared pledge, even when the owners delegate more.
+    BigInteger maximum(BigInteger pot, BigInteger circulation, BigInteger stake, BigInteger pledge) {
+<span class="nc" id="L55">        Ratio z0 = Ratio.of(BigInteger.ONE, valueOf(optimalPoolCount));</span>
+<span class="nc" id="L56">        Ratio relativePledge = Ratio.of(pledge, circulation);</span>
+<span class="nc" id="L57">        Ratio sigma = Ratio.of(stake, circulation).min(z0);</span>
+<span class="nc bnc" id="L58" title="All 2 branches missed.">        if (maxPledgeLeverage != null) {</span>
+<span class="nc" id="L59">            sigma = sigma.min(maxPledgeLeverage.multiply(relativePledge));</span>
+        }
+<span class="nc" id="L61">        Ratio p = relativePledge.min(z0);</span>
+<span class="nc" id="L62">        Ratio factor4 = z0.subtract(sigma).divide(z0);</span>
+<span class="nc" id="L63">        Ratio factor3 = sigma.subtract(p.multiply(factor4)).divide(z0);</span>
+<span class="nc" id="L64">        return sigma.add(p.multiply(poolOwnerInfluence).multiply(factor3))</span>
+<span class="nc" id="L65">                .divide(Ratio.ONE.add(poolOwnerInfluence)).multiplyAndFloor(pot);</span>
+    }
+
+    /**
+     * Calculate one producing pool using the same registration sets as EpochCalculation.
+     * Registered accounts cover pool reward addresses. Include all member credentials
+     * that are unregistered at application time in the deregistration sets.
+     * Both early and late deregistrations are applied at the reward boundary, without mutating
+     * the supplied sets. All coin amounts are in lovelace.
+     */
+    public PoolRewardCalculationResult calculatePoolRewardInEpoch(
+            PoolState pool, int totalBlocks, BigInteger circulation, BigInteger activeStake, BigInteger pot,
+            Set&lt;String&gt; registeredAccounts, Set&lt;String&gt; deregisteredAccounts, Set&lt;String&gt; lateDeregisteredAccounts) {
+<span class="nc" id="L78">        BigInteger stake = pool.getActiveStake();</span>
+<span class="nc" id="L79">        BigInteger owners = pool.getOwnerActiveStake();</span>
+<span class="nc" id="L80">        BigInteger pledge = pool.getPledge();</span>
+<span class="nc bnc" id="L81" title="All 4 branches missed.">        BigInteger optimal = pool.getBlockCount() == 0 || owners.compareTo(pledge) &lt; 0 ? ZERO</span>
+<span class="nc" id="L82">                : maximum(pot, circulation, stake, pledge);</span>
+<span class="nc bnc" id="L83" title="All 2 branches missed.">        Ratio performance = stake.signum() == 0 ? Ratio.ZERO</span>
+<span class="nc" id="L84">                : Ratio.of(activeStake.multiply(valueOf(pool.getBlockCount())),</span>
+<span class="nc" id="L85">                           stake.multiply(valueOf(Math.max(1, totalBlocks))));</span>
+<span class="nc" id="L86">        BigInteger reward = performance.multiplyAndFloor(optimal);</span>
+
+<span class="nc" id="L88">        BigInteger cost = pool.getFixedCost();</span>
+<span class="nc" id="L89">        Ratio margin = registeredMargin.apply(pool);</span>
+<span class="nc" id="L90">        checkMargin(margin);</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (protocolMajor &gt;= 12) {</span>
+<span class="nc" id="L92">            cost = cost.max(minPoolCost);</span>
+<span class="nc" id="L93">            margin = margin.max(minPoolMargin);</span>
+        }
+
+        // Floor each payout separately. Keep the uncapped stake in the denominator.
+<span class="nc" id="L97">        BigInteger remainder = reward.subtract(cost).max(ZERO);</span>
+<span class="nc" id="L98">        BigInteger nonMargin = margin.denominator().subtract(margin.numerator());</span>
+<span class="nc" id="L99">        BigInteger denominator = stake.multiply(margin.denominator());</span>
+<span class="nc" id="L100">        BigInteger ownerShare = stake.multiply(margin.numerator()).add(owners.multiply(nonMargin));</span>
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        BigInteger operator = remainder.signum() == 0 ? reward</span>
+<span class="nc" id="L102">                : cost.add(remainder.multiply(ownerShare).divide(denominator));</span>
+
+<span class="nc" id="L104">        BigInteger unspendable = ZERO;</span>
+<span class="nc" id="L105">        String address = pool.getRewardAddress();</span>
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (!registeredAccounts.contains(address) || deregisteredAccounts.contains(address)</span>
+<span class="nc bnc" id="L107" title="All 2 branches missed.">                || lateDeregisteredAccounts.contains(address)) {</span>
+<span class="nc" id="L108">            unspendable = operator;</span>
+<span class="nc" id="L109">            operator = ZERO;</span>
+        }
+<span class="nc" id="L111">        BigInteger memberNumerator = remainder.multiply(nonMargin);</span>
+<span class="nc" id="L112">        BigInteger distributed = operator;</span>
+<span class="nc" id="L113">        HashSet&lt;Reward&gt; members = new HashSet&lt;&gt;();</span>
+<span class="nc bnc" id="L114" title="All 2 branches missed.">        for (Delegator member : pool.getDelegators()) {</span>
+<span class="nc" id="L115">            String credential = member.getStakeAddress();</span>
+<span class="nc bnc" id="L116" title="All 2 branches missed.">            if (pool.getOwners().contains(credential)) {</span>
+<span class="nc" id="L117">                continue;</span>
+            }
+<span class="nc bnc" id="L119" title="All 2 branches missed.">            BigInteger amount = remainder.signum() == 0 ? ZERO</span>
+<span class="nc" id="L120">                    : memberNumerator.multiply(member.getActiveStake()).divide(denominator);</span>
+<span class="nc bnc" id="L121" title="All 4 branches missed.">            if (deregisteredAccounts.contains(credential) || lateDeregisteredAccounts.contains(credential)) {</span>
+<span class="nc" id="L122">                unspendable = unspendable.add(amount);</span>
+<span class="nc" id="L123">                amount = ZERO;</span>
+            }
+<span class="nc" id="L125">            members.add(Reward.builder().stakeAddress(credential).amount(amount).build());</span>
+<span class="nc" id="L126">            distributed = distributed.add(amount);</span>
+<span class="nc" id="L127">        }</span>
+
+<span class="nc" id="L129">        return PoolRewardCalculationResult.builder()</span>
+<span class="nc" id="L130">                .epoch(pool.getEpoch()).poolId(pool.getPoolId()).rewardAddress(address)</span>
+<span class="nc" id="L131">                .poolOwnerStakeAddresses(pool.getOwners()).poolCost(cost)</span>
+<span class="nc" id="L132">                .poolMargin(divide(margin.numerator(), margin.denominator()))</span>
+<span class="nc" id="L133">                .apparentPoolPerformance(divide(performance.numerator(), performance.denominator()))</span>
+<span class="nc" id="L134">                .optimalPoolReward(optimal).poolReward(reward).operatorReward(operator)</span>
+<span class="nc" id="L135">                .memberRewards(members).distributedPoolReward(distributed)</span>
+<span class="nc" id="L136">                .unspendableEarnedRewards(unspendable).build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>

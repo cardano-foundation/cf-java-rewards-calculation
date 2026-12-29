@@ -66,30 +66,51 @@ public final class Ratio {
 <span class="fc" id="L66">        return of(numerator.multiply(other.numerator), denominator.multiply(other.denominator));</span>
     }
 
+    public Ratio add(Ratio other) {
+<span class="nc" id="L70">        return of(numerator.multiply(other.denominator).add(other.numerator.multiply(denominator)),</span>
+<span class="nc" id="L71">                denominator.multiply(other.denominator));</span>
+    }
+
+    public Ratio divide(Ratio other) {
+<span class="nc" id="L75">        return of(numerator.multiply(other.denominator), denominator.multiply(other.numerator));</span>
+    }
+
+    public int compareTo(Ratio other) {
+<span class="nc" id="L79">        return numerator.multiply(other.denominator).compareTo(other.numerator.multiply(denominator));</span>
+    }
+
+    public Ratio min(Ratio other) {
+<span class="nc bnc" id="L83" title="All 2 branches missed.">        return compareTo(other) &lt;= 0 ? this : other;</span>
+    }
+
+    public Ratio max(Ratio other) {
+<span class="nc bnc" id="L87" title="All 2 branches missed.">        return compareTo(other) &gt;= 0 ? this : other;</span>
+    }
+
     public Ratio subtract(Ratio other) {
-<span class="fc" id="L70">        return of(numerator.multiply(other.denominator).subtract(other.numerator.multiply(denominator)),</span>
-<span class="fc" id="L71">                denominator.multiply(other.denominator));</span>
+<span class="fc" id="L91">        return of(numerator.multiply(other.denominator).subtract(other.numerator.multiply(denominator)),</span>
+<span class="fc" id="L92">                denominator.multiply(other.denominator));</span>
     }
 
     public BigInteger floor() {
-<span class="fc" id="L75">        return floor(numerator, denominator);</span>
+<span class="fc" id="L96">        return floor(numerator, denominator);</span>
     }
 
     public BigInteger multiplyAndFloor(BigInteger value) {
-<span class="fc" id="L79">        return floor(value.multiply(numerator), denominator);</span>
+<span class="fc" id="L100">        return floor(value.multiply(numerator), denominator);</span>
     }
 
     @Override
     public String toString() {
-<span class="nc" id="L84">        return numerator + &quot;/&quot; + denominator;</span>
+<span class="nc" id="L105">        return numerator + &quot;/&quot; + denominator;</span>
     }
 
     private static BigInteger floor(BigInteger numerator, BigInteger denominator) {
-<span class="fc" id="L88">        BigInteger[] quotientAndRemainder = numerator.divideAndRemainder(denominator);</span>
-<span class="pc bpc" id="L89" title="3 of 4 branches missed.">        if (numerator.signum() &lt; 0 &amp;&amp; quotientAndRemainder[1].signum() != 0) {</span>
-<span class="nc" id="L90">            return quotientAndRemainder[0].subtract(BigInteger.ONE);</span>
+<span class="fc" id="L109">        BigInteger[] quotientAndRemainder = numerator.divideAndRemainder(denominator);</span>
+<span class="pc bpc" id="L110" title="3 of 4 branches missed.">        if (numerator.signum() &lt; 0 &amp;&amp; quotientAndRemainder[1].signum() != 0) {</span>
+<span class="nc" id="L111">            return quotientAndRemainder[0].subtract(BigInteger.ONE);</span>
         }
-<span class="fc" id="L92">        return quotientAndRemainder[0];</span>
+<span class="fc" id="L113">        return quotientAndRemainder[0];</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>
