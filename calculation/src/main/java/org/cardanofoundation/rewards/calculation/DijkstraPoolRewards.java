@@ -80,9 +80,8 @@ public record DijkstraPoolRewards(int protocolMajor, int optimalPoolCount, Ratio
         BigInteger pledge = pool.getPledge();
         BigInteger optimal = pool.getBlockCount() == 0 || owners.compareTo(pledge) < 0 ? ZERO
                 : maximum(pot, circulation, stake, pledge);
-        Ratio performance = stake.signum() == 0 ? Ratio.ZERO
-                : Ratio.of(activeStake.multiply(valueOf(pool.getBlockCount())),
-                           stake.multiply(valueOf(Math.max(1, totalBlocks))));
+        Ratio performance = PoolRewardsCalculation.poolPerformance(stake, activeStake,
+                pool.getBlockCount(), Math.max(1, totalBlocks));
         BigInteger reward = performance.multiplyAndFloor(optimal);
 
         BigInteger cost = pool.getFixedCost();
