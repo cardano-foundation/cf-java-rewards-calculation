@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/cardano-foundation/cf-java-rewards-calculation/compare/v1.1.0...v1.1.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **calculation:** floor pool rewards using exact performance ratios ([32f7796](https://github.com/cardano-foundation/cf-java-rewards-calculation/commit/32f77963f9ec288c3398cefc298b77dea9d3dc5a))
+* **calculation:** floor pool rewards using exact performance ratios ([88c3a4b](https://github.com/cardano-foundation/cf-java-rewards-calculation/commit/88c3a4b08390c75655ba0eb55e5bb28ffe8c3195))
+
 ## [1.1.0](https://github.com/cardano-foundation/cf-java-rewards-calculation/compare/v1.0.2...v1.1.0) (2026-12-29)
 
 
