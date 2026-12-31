@@ -3,6 +3,7 @@
 import lombok.extern.slf4j.Slf4j;
 import org.cardanofoundation.rewards.calculation.config.NetworkConfig;
 import org.cardanofoundation.rewards.calculation.domain.*;
+import org.cardanofoundation.rewards.calculation.util.Ratio;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -11,8 +12,8 @@ import java.util.Set;
 
 import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
 
-<span class="fc" id="L14">@Slf4j</span>
-<span class="nc" id="L15">public class PoolRewardsCalculation {</span>
+<span class="fc" id="L15">@Slf4j</span>
+<span class="nc" id="L16">public class PoolRewardsCalculation {</span>
 
     /*
      * https://github.com/input-output-hk/cardano-ledger/releases/latest/download/shelley-delegation.pdf
@@ -27,18 +28,23 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
      * See Haskell implementation: https://github.com/input-output-hk/cardano-ledger/blob/64459cc87094331c79d11880e0a4c81b9a721ab0/eras/shelley/impl/src/Cardano/Ledger/Shelley/Rewards.hs#L87C32-L87C44
      */
     public static BigDecimal calculateApparentPoolPerformance(final BigInteger activePoolStake, final BigInteger totalActiveEpochStake, final int blocksMintedByPool, final int blocksMintedByStakePools, final BigDecimal decentralizationParam) {
-<span class="fc" id="L30">        BigDecimal poolStake = new BigDecimal(activePoolStake);</span>
-<span class="fc" id="L31">        BigDecimal totalEpochStake = new BigDecimal(totalActiveEpochStake);</span>
+<span class="nc" id="L31">        Ratio performance = apparentPoolPerformance(activePoolStake, totalActiveEpochStake,</span>
+                blocksMintedByPool, blocksMintedByStakePools, decentralizationParam);
+<span class="nc" id="L33">        return divide(performance.numerator(), performance.denominator());</span>
+    }
 
-<span class="fc bfc" id="L33" title="All 2 branches covered.">        if (decentralizationParam.compareTo(BigDecimal.valueOf(0.8)) &gt;= 0) {</span>
-<span class="fc" id="L34">            return BigDecimal.ONE;</span>
-<span class="pc bpc" id="L35" title="2 of 4 branches missed.">        } else if (isZero(poolStake) || isZero(totalEpochStake)) {</span>
-<span class="nc" id="L36">            return BigDecimal.ZERO;</span>
-        } else {
-<span class="fc" id="L38">            final BigDecimal relativeBlocksCreatedInEpoch = divide(blocksMintedByPool, blocksMintedByStakePools);</span>
-<span class="fc" id="L39">            final BigDecimal relativeActiveStake = divide(poolStake, totalEpochStake);</span>
-<span class="fc" id="L40">            return divide(relativeBlocksCreatedInEpoch, relativeActiveStake);</span>
+    private static Ratio apparentPoolPerformance(BigInteger poolStake, BigInteger activeStake,
+                                                 int poolBlocks, int totalBlocks, BigDecimal decentralization) {
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        return decentralization.compareTo(BigDecimal.valueOf(0.8)) &gt;= 0</span>
+<span class="fc" id="L39">                ? Ratio.ONE : poolPerformance(poolStake, activeStake, poolBlocks, totalBlocks);</span>
+    }
+
+    static Ratio poolPerformance(BigInteger poolStake, BigInteger activeStake, int poolBlocks, int totalBlocks) {
+<span class="pc bpc" id="L43" title="2 of 4 branches missed.">        if (poolStake.signum() == 0 || activeStake.signum() == 0) {</span>
+<span class="nc" id="L44">            return Ratio.ZERO;</span>
         }
+<span class="fc" id="L46">        return Ratio.of(activeStake.multiply(BigInteger.valueOf(poolBlocks)),</span>
+<span class="fc" id="L47">                poolStake.multiply(BigInteger.valueOf(totalBlocks)));</span>
     }
 
     /*
@@ -65,23 +71,23 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
      */
     public static BigInteger calculateOptimalPoolReward(BigInteger totalAvailableRewards, int optimalPoolCount, BigDecimal influence, BigDecimal relativeStakeOfPool, BigDecimal relativeStakeOfPoolOwner) {
 
-<span class="fc" id="L68">        BigDecimal sizeOfASaturatedPool = divide(BigDecimal.ONE, optimalPoolCount);</span>
-<span class="fc" id="L69">        BigDecimal cappedRelativeStake = min(relativeStakeOfPool, sizeOfASaturatedPool);</span>
-<span class="fc" id="L70">        BigDecimal cappedRelativeStakeOfPoolOwner = min(relativeStakeOfPoolOwner, sizeOfASaturatedPool);</span>
+<span class="fc" id="L74">        BigDecimal sizeOfASaturatedPool = divide(BigDecimal.ONE, optimalPoolCount);</span>
+<span class="fc" id="L75">        BigDecimal cappedRelativeStake = min(relativeStakeOfPool, sizeOfASaturatedPool);</span>
+<span class="fc" id="L76">        BigDecimal cappedRelativeStakeOfPoolOwner = min(relativeStakeOfPoolOwner, sizeOfASaturatedPool);</span>
 
         // R / (1 + a0)
         // &quot;R are the total available rewards for the epoch (in ada).&quot; (shelley-delegation.pdf 5.5.3)
-<span class="fc" id="L74">        BigDecimal rewardsDividedByOnePlusInfluence = divide(totalAvailableRewards, add(BigDecimal.ONE, influence));</span>
+<span class="fc" id="L80">        BigDecimal rewardsDividedByOnePlusInfluence = divide(totalAvailableRewards, add(BigDecimal.ONE, influence));</span>
 
         // (z0 - sigma') / z0
-<span class="fc" id="L77">        BigDecimal relativeStakeOfSaturatedPool = divide(subtract(sizeOfASaturatedPool, cappedRelativeStake), sizeOfASaturatedPool);</span>
+<span class="fc" id="L83">        BigDecimal relativeStakeOfSaturatedPool = divide(subtract(sizeOfASaturatedPool, cappedRelativeStake), sizeOfASaturatedPool);</span>
 
         // (sigma' - s' * relativeStakeOfSaturatedPool) / z0
-<span class="fc" id="L80">        BigDecimal saturatedPoolWeight = divide(subtract(cappedRelativeStake, multiply(cappedRelativeStakeOfPoolOwner, relativeStakeOfSaturatedPool)), sizeOfASaturatedPool);</span>
+<span class="fc" id="L86">        BigDecimal saturatedPoolWeight = divide(subtract(cappedRelativeStake, multiply(cappedRelativeStakeOfPoolOwner, relativeStakeOfSaturatedPool)), sizeOfASaturatedPool);</span>
 
         // R / (1+a0) * (sigma' + s' * a0 * saturatedPoolWeight)
-<span class="fc" id="L83">        return floor(multiply(rewardsDividedByOnePlusInfluence,</span>
-<span class="fc" id="L84">                add(cappedRelativeStake, multiply(cappedRelativeStakeOfPoolOwner, influence, saturatedPoolWeight))));</span>
+<span class="fc" id="L89">        return floor(multiply(rewardsDividedByOnePlusInfluence,</span>
+<span class="fc" id="L90">                add(cappedRelativeStake, multiply(cappedRelativeStakeOfPoolOwner, influence, saturatedPoolWeight))));</span>
     }
 
     /*
@@ -89,7 +95,7 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
      *  actualRewards = poolPerformance * optimalPoolReward
      */
     public static BigInteger calculatePoolReward(BigInteger optimalPoolReward, BigDecimal poolPerformance) {
-<span class="fc" id="L92">        return floor(multiply(optimalPoolReward, poolPerformance));</span>
+<span class="nc" id="L98">        return floor(multiply(optimalPoolReward, poolPerformance));</span>
     }
 
     /*
@@ -98,12 +104,12 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
      */
     public static BigInteger calculateLeaderReward(BigInteger poolReward, BigDecimal margin, BigInteger poolCost,
                                                    BigDecimal relativeOwnerStake, BigDecimal relativeStakeOfPool) {
-<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (isLowerOrEquals(poolReward, poolCost)) {</span>
-<span class="fc" id="L102">            return poolReward;</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        if (isLowerOrEquals(poolReward, poolCost)) {</span>
+<span class="fc" id="L108">            return poolReward;</span>
         }
 
-<span class="fc" id="L105">        return add(poolCost, floor(multiply(subtract(poolReward, poolCost),</span>
-<span class="fc" id="L106">                add(margin, multiply(BigDecimal.ONE.subtract(margin), divide(relativeOwnerStake, relativeStakeOfPool))))));</span>
+<span class="fc" id="L111">        return add(poolCost, floor(multiply(subtract(poolReward, poolCost),</span>
+<span class="fc" id="L112">                add(margin, multiply(BigDecimal.ONE.subtract(margin), divide(relativeOwnerStake, relativeStakeOfPool))))));</span>
     }
 
     /*
@@ -114,13 +120,13 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
      */
     public static BigInteger calculateMemberReward(BigInteger poolReward, BigDecimal margin, BigInteger poolCost,
                                                    BigDecimal relativeMemberStake, BigDecimal relativeStakeOfPool) {
-<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (isLowerOrEquals(poolReward, poolCost)) {</span>
-<span class="fc" id="L118">            return BigInteger.ZERO;</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">        if (isLowerOrEquals(poolReward, poolCost)) {</span>
+<span class="fc" id="L124">            return BigInteger.ZERO;</span>
         }
 
-<span class="fc" id="L121">        return floor(divide(multiply(</span>
-<span class="fc" id="L122">                poolReward.subtract(poolCost),</span>
-<span class="fc" id="L123">                subtract(BigDecimal.ONE, margin),</span>
+<span class="fc" id="L127">        return floor(divide(multiply(</span>
+<span class="fc" id="L128">                poolReward.subtract(poolCost),</span>
+<span class="fc" id="L129">                subtract(BigDecimal.ONE, margin),</span>
                 relativeMemberStake), relativeStakeOfPool));
     }
 
@@ -132,14 +138,14 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
                                                                          final Set&lt;String&gt; lateDeregisteredAccounts,
                                                                          final Set&lt;String&gt; accountsRegisteredInThePast,
                                                                          final NetworkConfig networkConfig) {
-<span class="fc" id="L135">        final int earnedEpoch = poolStateCurrentEpoch.getEpoch();</span>
-<span class="fc" id="L136">        final PoolRewardCalculationResult poolRewardCalculationResult = PoolRewardCalculationResult.builder()</span>
-<span class="fc" id="L137">                .epoch(earnedEpoch)</span>
-<span class="fc" id="L138">                .poolId(poolId)</span>
-<span class="fc" id="L139">                .poolReward(BigInteger.ZERO)</span>
-<span class="fc" id="L140">                .distributedPoolReward(BigInteger.ZERO)</span>
-<span class="fc" id="L141">                .unspendableEarnedRewards(BigInteger.ZERO)</span>
-<span class="fc" id="L142">                .build();</span>
+<span class="fc" id="L141">        final int earnedEpoch = poolStateCurrentEpoch.getEpoch();</span>
+<span class="fc" id="L142">        final PoolRewardCalculationResult poolRewardCalculationResult = PoolRewardCalculationResult.builder()</span>
+<span class="fc" id="L143">                .epoch(earnedEpoch)</span>
+<span class="fc" id="L144">                .poolId(poolId)</span>
+<span class="fc" id="L145">                .poolReward(BigInteger.ZERO)</span>
+<span class="fc" id="L146">                .distributedPoolReward(BigInteger.ZERO)</span>
+<span class="fc" id="L147">                .unspendableEarnedRewards(BigInteger.ZERO)</span>
+<span class="fc" id="L148">                .build();</span>
 
         /*
             babbage-ledger.pdf | 6 Forgo Reward Calculation Prefilter | p. 14
@@ -148,92 +154,91 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
             a reward update. As in the Shelley era, though, they are still filtered on the epoch boundary
             when the reward update is applied
         */
-<span class="fc bfc" id="L151" title="All 2 branches covered.">        if (earnedEpoch &gt;= networkConfig.getVasilHardforkEpoch()) {</span>
-<span class="fc" id="L152">            lateDeregisteredAccounts.addAll(deregisteredAccounts);</span>
-<span class="fc" id="L153">            deregisteredAccounts.clear();</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (earnedEpoch &gt;= networkConfig.getVasilHardforkEpoch()) {</span>
+<span class="fc" id="L158">            lateDeregisteredAccounts.addAll(deregisteredAccounts);</span>
+<span class="fc" id="L159">            deregisteredAccounts.clear();</span>
         }
 
-<span class="fc" id="L156">        final BigInteger poolStake = poolStateCurrentEpoch.getActiveStake();</span>
-<span class="fc" id="L157">        final BigInteger poolPledge = poolStateCurrentEpoch.getPledge();</span>
-<span class="fc" id="L158">        final BigDecimal poolMargin = poolStateCurrentEpoch.getMargin();</span>
-<span class="fc" id="L159">        final BigInteger poolFixedCost = poolStateCurrentEpoch.getFixedCost();</span>
-<span class="fc" id="L160">        final int blocksPoolHasMinted = poolStateCurrentEpoch.getBlockCount();</span>
+<span class="fc" id="L162">        final BigInteger poolStake = poolStateCurrentEpoch.getActiveStake();</span>
+<span class="fc" id="L163">        final BigInteger poolPledge = poolStateCurrentEpoch.getPledge();</span>
+<span class="fc" id="L164">        final BigDecimal poolMargin = poolStateCurrentEpoch.getMargin();</span>
+<span class="fc" id="L165">        final BigInteger poolFixedCost = poolStateCurrentEpoch.getFixedCost();</span>
+<span class="fc" id="L166">        final int blocksPoolHasMinted = poolStateCurrentEpoch.getBlockCount();</span>
 
-<span class="fc" id="L162">        poolRewardCalculationResult.setPoolMargin(poolStateCurrentEpoch.getMargin());</span>
-<span class="fc" id="L163">        poolRewardCalculationResult.setPoolCost(poolFixedCost);</span>
-<span class="fc" id="L164">        poolRewardCalculationResult.setRewardAddress(poolStateCurrentEpoch.getRewardAddress());</span>
+<span class="fc" id="L168">        poolRewardCalculationResult.setPoolMargin(poolStateCurrentEpoch.getMargin());</span>
+<span class="fc" id="L169">        poolRewardCalculationResult.setPoolCost(poolFixedCost);</span>
+<span class="fc" id="L170">        poolRewardCalculationResult.setRewardAddress(poolStateCurrentEpoch.getRewardAddress());</span>
 
-<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        if (blocksPoolHasMinted == 0) {</span>
-<span class="nc" id="L167">            return poolRewardCalculationResult;</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">        if (blocksPoolHasMinted == 0) {</span>
+<span class="nc" id="L173">            return poolRewardCalculationResult;</span>
         }
 
-<span class="fc" id="L170">        BigDecimal decentralizationParameter = protocolParameters.getDecentralisation();</span>
-<span class="fc" id="L171">        int optimalPoolCount = protocolParameters.getOptimalPoolCount();</span>
-<span class="fc" id="L172">        BigDecimal influenceParam = protocolParameters.getPoolOwnerInfluence();</span>
+<span class="fc" id="L176">        BigDecimal decentralizationParameter = protocolParameters.getDecentralisation();</span>
+<span class="fc" id="L177">        int optimalPoolCount = protocolParameters.getOptimalPoolCount();</span>
+<span class="fc" id="L178">        BigDecimal influenceParam = protocolParameters.getPoolOwnerInfluence();</span>
 
-        // Calculate apparent pool performance
-<span class="fc" id="L175">        final BigDecimal apparentPoolPerformance =</span>
-<span class="fc" id="L176">                PoolRewardsCalculation.calculateApparentPoolPerformance(poolStake, activeStakeInEpoch,</span>
-                        blocksPoolHasMinted, totalBlocksInEpoch, decentralizationParameter);
-<span class="fc" id="L178">        poolRewardCalculationResult.setApparentPoolPerformance(apparentPoolPerformance);</span>
+        // Keep the exact ratio for payout. A decimal approximation of 2/3 can lose a whole lovelace.
+<span class="fc" id="L181">        final Ratio performance = apparentPoolPerformance(poolStake, activeStakeInEpoch,</span>
+                blocksPoolHasMinted, totalBlocksInEpoch, decentralizationParameter);
+<span class="fc" id="L183">        poolRewardCalculationResult.setApparentPoolPerformance(divide(performance.numerator(), performance.denominator()));</span>
         // shelley-delegation.pdf 5.5.3
         //      &quot;[...]the relative stake of the pool owner(s) (the amount of ada
         //      pledged during pool registration)&quot;
-<span class="fc" id="L182">        poolRewardCalculationResult.setPoolOwnerStakeAddresses(poolOwnerStakeAddresses);</span>
+<span class="fc" id="L187">        poolRewardCalculationResult.setPoolOwnerStakeAddresses(poolOwnerStakeAddresses);</span>
 
-<span class="fc bfc" id="L184" title="All 2 branches covered.">        if (isLower(totalActiveStakeOfOwners, poolPledge)) {</span>
-<span class="fc" id="L185">            return poolRewardCalculationResult;</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        if (isLower(totalActiveStakeOfOwners, poolPledge)) {</span>
+<span class="fc" id="L190">            return poolRewardCalculationResult;</span>
         }
 
-<span class="fc" id="L188">        final BigDecimal relativeStakeOfPoolOwner = divide(poolPledge, adaInCirculation);</span>
-<span class="fc" id="L189">        final BigDecimal relativePoolStake = divide(poolStake, adaInCirculation);</span>
+<span class="fc" id="L193">        final BigDecimal relativeStakeOfPoolOwner = divide(poolPledge, adaInCirculation);</span>
+<span class="fc" id="L194">        final BigDecimal relativePoolStake = divide(poolStake, adaInCirculation);</span>
 
         // Step 8: Calculate optimal pool reward
-<span class="fc" id="L192">        final BigInteger optimalPoolReward =</span>
-<span class="fc" id="L193">                PoolRewardsCalculation.calculateOptimalPoolReward(</span>
+<span class="fc" id="L197">        final BigInteger optimalPoolReward =</span>
+<span class="fc" id="L198">                PoolRewardsCalculation.calculateOptimalPoolReward(</span>
                         stakePoolRewardsPot,
                         optimalPoolCount,
                         influenceParam,
                         relativePoolStake,
                         relativeStakeOfPoolOwner);
-<span class="fc" id="L199">        poolRewardCalculationResult.setOptimalPoolReward(optimalPoolReward);</span>
+<span class="fc" id="L204">        poolRewardCalculationResult.setOptimalPoolReward(optimalPoolReward);</span>
 
         // Step 9: Calculate pool reward as optimal pool reward * apparent pool performance
-<span class="fc" id="L202">        final BigInteger poolReward = PoolRewardsCalculation.calculatePoolReward(optimalPoolReward, apparentPoolPerformance);</span>
-<span class="fc" id="L203">        poolRewardCalculationResult.setPoolReward(poolReward);</span>
+<span class="fc" id="L207">        final BigInteger poolReward = performance.multiplyAndFloor(optimalPoolReward);</span>
+<span class="fc" id="L208">        poolRewardCalculationResult.setPoolReward(poolReward);</span>
 
         // Step 10: Calculate pool operator reward
-<span class="fc" id="L206">        BigInteger poolOperatorReward = PoolRewardsCalculation.calculateLeaderReward(poolReward, poolMargin, poolFixedCost,</span>
-<span class="fc" id="L207">                divide(totalActiveStakeOfOwners, adaInCirculation), relativePoolStake);</span>
+<span class="fc" id="L211">        BigInteger poolOperatorReward = PoolRewardsCalculation.calculateLeaderReward(poolReward, poolMargin, poolFixedCost,</span>
+<span class="fc" id="L212">                divide(totalActiveStakeOfOwners, adaInCirculation), relativePoolStake);</span>
 
-<span class="fc" id="L209">        BigInteger unspendableEarnedRewards = BigInteger.ZERO;</span>
-<span class="fc" id="L210">        String rewardAddress = poolRewardCalculationResult.getRewardAddress();</span>
+<span class="fc" id="L214">        BigInteger unspendableEarnedRewards = BigInteger.ZERO;</span>
+<span class="fc" id="L215">        String rewardAddress = poolRewardCalculationResult.getRewardAddress();</span>
 
-<span class="fc bfc" id="L212" title="All 2 branches covered.">        if (!accountsRegisteredInThePast.contains(rewardAddress)) {</span>
-<span class="fc" id="L213">            log.info(poolRewardCalculationResult.getRewardAddress() + &quot; has never been registered. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
-<span class="pc bpc" id="L214" title="1 of 2 branches missed.">            if (earnedEpoch &gt;= networkConfig.getVasilHardforkEpoch()) {</span>
-<span class="nc" id="L215">                unspendableEarnedRewards = poolOperatorReward;</span>
+<span class="fc bfc" id="L217" title="All 2 branches covered.">        if (!accountsRegisteredInThePast.contains(rewardAddress)) {</span>
+<span class="fc" id="L218">            log.info(poolRewardCalculationResult.getRewardAddress() + &quot; has never been registered. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">            if (earnedEpoch &gt;= networkConfig.getVasilHardforkEpoch()) {</span>
+<span class="nc" id="L220">                unspendableEarnedRewards = poolOperatorReward;</span>
             }
-<span class="fc" id="L217">            poolOperatorReward = BigInteger.ZERO;</span>
-<span class="fc bfc" id="L218" title="All 2 branches covered.">        } else if (deregisteredAccounts.contains(rewardAddress)) {</span>
-<span class="fc" id="L219">            log.info(poolRewardCalculationResult.getRewardAddress() + &quot; has been deregistered. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
-<span class="fc" id="L220">            poolOperatorReward = BigInteger.ZERO;</span>
-<span class="fc bfc" id="L221" title="All 2 branches covered.">        } else if (lateDeregisteredAccounts.contains(rewardAddress)) {</span>
-<span class="fc" id="L222">            log.info(&quot;[unregRU]: &quot; + poolRewardCalculationResult.getRewardAddress() + &quot; has been deregistered lately. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
-<span class="fc" id="L223">            unspendableEarnedRewards = poolOperatorReward;</span>
-<span class="fc" id="L224">            poolOperatorReward = BigInteger.ZERO;</span>
+<span class="fc" id="L222">            poolOperatorReward = BigInteger.ZERO;</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        } else if (deregisteredAccounts.contains(rewardAddress)) {</span>
+<span class="fc" id="L224">            log.info(poolRewardCalculationResult.getRewardAddress() + &quot; has been deregistered. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="fc" id="L225">            poolOperatorReward = BigInteger.ZERO;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        } else if (lateDeregisteredAccounts.contains(rewardAddress)) {</span>
+<span class="fc" id="L227">            log.info(&quot;[unregRU]: &quot; + poolRewardCalculationResult.getRewardAddress() + &quot; has been deregistered lately. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="fc" id="L228">            unspendableEarnedRewards = poolOperatorReward;</span>
+<span class="fc" id="L229">            poolOperatorReward = BigInteger.ZERO;</span>
         }
 
-<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (ignoreLeaderReward) {</span>
-<span class="fc" id="L228">            poolOperatorReward = BigInteger.ZERO;</span>
-<span class="fc" id="L229">            log.debug(&quot;[reward address of multiple pools] Pool &quot; + poolId + &quot; has been ignored. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        if (ignoreLeaderReward) {</span>
+<span class="fc" id="L233">            poolOperatorReward = BigInteger.ZERO;</span>
+<span class="fc" id="L234">            log.debug(&quot;[reward address of multiple pools] Pool &quot; + poolId + &quot; has been ignored. Operator would have received &quot; + poolOperatorReward + &quot; but will not receive any rewards.&quot;);</span>
         }
 
         // Step 11: Calculate pool member reward
-<span class="fc" id="L233">        BigInteger poolMemberRewards = BigInteger.ZERO;</span>
-<span class="fc" id="L234">        final HashSet&lt;Reward&gt; memberRewards = new HashSet&lt;&gt;();</span>
-<span class="fc bfc" id="L235" title="All 2 branches covered.">        for (Delegator delegator : poolStateCurrentEpoch.getDelegators()) {</span>
-<span class="fc" id="L236">            final String stakeAddress = delegator.getStakeAddress();</span>
+<span class="fc" id="L238">        BigInteger poolMemberRewards = BigInteger.ZERO;</span>
+<span class="fc" id="L239">        final HashSet&lt;Reward&gt; memberRewards = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        for (Delegator delegator : poolStateCurrentEpoch.getDelegators()) {</span>
+<span class="fc" id="L241">            final String stakeAddress = delegator.getStakeAddress();</span>
 
             /*
                 &quot;[...] the value of rewards in the reward function should be computed using an aggregating
@@ -242,39 +247,39 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.*;
 
                 shelley-ledger.pdf | 17.4 Reward aggregation | p. 114
              */
-<span class="fc bfc" id="L245" title="All 2 branches covered.">            if (stakeAddress.equals(poolStateCurrentEpoch.getRewardAddress())</span>
-<span class="fc bfc" id="L246" title="All 2 branches covered.">                    &amp;&amp; earnedEpoch &lt; networkConfig.getAllegraHardforkEpoch()) {</span>
-<span class="fc" id="L247">                continue;</span>
+<span class="fc bfc" id="L250" title="All 2 branches covered.">            if (stakeAddress.equals(poolStateCurrentEpoch.getRewardAddress())</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">                    &amp;&amp; earnedEpoch &lt; networkConfig.getAllegraHardforkEpoch()) {</span>
+<span class="fc" id="L252">                continue;</span>
             }
 
-<span class="fc bfc" id="L250" title="All 2 branches covered.">            if (poolOwnerStakeAddresses.contains(stakeAddress)) {</span>
-<span class="fc" id="L251">                continue;</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">            if (poolOwnerStakeAddresses.contains(stakeAddress)) {</span>
+<span class="fc" id="L256">                continue;</span>
             }
 
-<span class="fc" id="L254">            BigInteger memberReward = PoolRewardsCalculation.calculateMemberReward(poolReward, poolMargin,</span>
-<span class="fc" id="L255">                    poolFixedCost, divide(delegator.getActiveStake(), adaInCirculation), relativePoolStake);</span>
+<span class="fc" id="L259">            BigInteger memberReward = PoolRewardsCalculation.calculateMemberReward(poolReward, poolMargin,</span>
+<span class="fc" id="L260">                    poolFixedCost, divide(delegator.getActiveStake(), adaInCirculation), relativePoolStake);</span>
 
-<span class="fc bfc" id="L257" title="All 2 branches covered.">            if (deregisteredAccounts.contains(stakeAddress)) {</span>
-<span class="fc" id="L258">                log.debug(&quot;Delegator &quot; + stakeAddress + &quot; has been deregistered. Delegator would have received &quot; + memberReward + &quot; but will not receive any rewards.&quot;);</span>
-<span class="fc" id="L259">                memberReward = BigInteger.ZERO;</span>
-<span class="fc bfc" id="L260" title="All 2 branches covered.">            } else if (lateDeregisteredAccounts.contains(stakeAddress)) {</span>
-<span class="fc" id="L261">                log.debug(&quot;[unregRU]: &quot; + stakeAddress + &quot; has been deregistered lately. Delegator would have received &quot; + memberReward + &quot; but will not receive any rewards.&quot;);</span>
-<span class="fc" id="L262">                unspendableEarnedRewards = unspendableEarnedRewards.add(memberReward);</span>
-<span class="fc" id="L263">                memberReward = BigInteger.ZERO;</span>
+<span class="fc bfc" id="L262" title="All 2 branches covered.">            if (deregisteredAccounts.contains(stakeAddress)) {</span>
+<span class="fc" id="L263">                log.debug(&quot;Delegator &quot; + stakeAddress + &quot; has been deregistered. Delegator would have received &quot; + memberReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="fc" id="L264">                memberReward = BigInteger.ZERO;</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">            } else if (lateDeregisteredAccounts.contains(stakeAddress)) {</span>
+<span class="fc" id="L266">                log.debug(&quot;[unregRU]: &quot; + stakeAddress + &quot; has been deregistered lately. Delegator would have received &quot; + memberReward + &quot; but will not receive any rewards.&quot;);</span>
+<span class="fc" id="L267">                unspendableEarnedRewards = unspendableEarnedRewards.add(memberReward);</span>
+<span class="fc" id="L268">                memberReward = BigInteger.ZERO;</span>
             }
 
-<span class="fc" id="L266">            memberRewards.add(Reward.builder()</span>
-<span class="fc" id="L267">                    .amount(memberReward)</span>
-<span class="fc" id="L268">                    .stakeAddress(stakeAddress)</span>
-<span class="fc" id="L269">                    .build());</span>
+<span class="fc" id="L271">            memberRewards.add(Reward.builder()</span>
+<span class="fc" id="L272">                    .amount(memberReward)</span>
+<span class="fc" id="L273">                    .stakeAddress(stakeAddress)</span>
+<span class="fc" id="L274">                    .build());</span>
 
-<span class="fc" id="L271">            poolMemberRewards = poolMemberRewards.add(memberReward);</span>
-<span class="fc" id="L272">        }</span>
-<span class="fc" id="L273">        poolRewardCalculationResult.setDistributedPoolReward(poolOperatorReward.add(poolMemberRewards));</span>
-<span class="fc" id="L274">        poolRewardCalculationResult.setOperatorReward(poolOperatorReward);</span>
-<span class="fc" id="L275">        poolRewardCalculationResult.setMemberRewards(memberRewards);</span>
-<span class="fc" id="L276">        poolRewardCalculationResult.setUnspendableEarnedRewards(unspendableEarnedRewards);</span>
-<span class="fc" id="L277">        return poolRewardCalculationResult;</span>
+<span class="fc" id="L276">            poolMemberRewards = poolMemberRewards.add(memberReward);</span>
+<span class="fc" id="L277">        }</span>
+<span class="fc" id="L278">        poolRewardCalculationResult.setDistributedPoolReward(poolOperatorReward.add(poolMemberRewards));</span>
+<span class="fc" id="L279">        poolRewardCalculationResult.setOperatorReward(poolOperatorReward);</span>
+<span class="fc" id="L280">        poolRewardCalculationResult.setMemberRewards(memberRewards);</span>
+<span class="fc" id="L281">        poolRewardCalculationResult.setUnspendableEarnedRewards(unspendableEarnedRewards);</span>
+<span class="fc" id="L282">        return poolRewardCalculationResult;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>

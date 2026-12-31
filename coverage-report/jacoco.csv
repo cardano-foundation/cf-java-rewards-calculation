@@ -1,11 +1,11 @@
 GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
-cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.util,BigNumberUtils,184,142,2,10,27,22,28,26,26,22
-cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.util,Ratio,101,132,10,6,14,30,15,11,8,10
+cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.util,BigNumberUtils,197,129,3,9,29,20,30,24,28,20
+cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.util,Ratio,95,138,10,6,12,32,13,13,6,12
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.enums,MirPot,0,15,0,0,0,2,0,1,0,1
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.config,NetworkConfig,195,66,4,1,67,23,7,2,3,2
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,TreasuryCalculation,44,242,10,20,15,64,10,10,1,4
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,EpochCalculation,44,464,12,28,10,111,10,16,1,5
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,DepositsCalculation,30,0,0,0,7,0,3,0,3,0
-cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,PoolRewardsCalculation,9,407,4,34,4,110,5,22,1,7
-cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,DijkstraPoolRewards,397,0,44,0,73,0,33,0,11,0
+cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,PoolRewardsCalculation,27,400,4,34,7,105,7,22,3,7
+cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation,DijkstraPoolRewards,386,0,42,0,72,0,32,0,11,0
 cf-rewards-validation/cf-rewards-calculation,org.cardanofoundation.rewards.calculation.domain,RetiredPool,33,14,10,0,4,1,6,1,1,1

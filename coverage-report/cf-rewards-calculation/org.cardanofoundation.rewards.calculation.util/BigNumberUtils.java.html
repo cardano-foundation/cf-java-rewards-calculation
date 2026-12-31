@@ -155,7 +155,7 @@ import java.math.RoundingMode;
     }
 
     public static BigDecimal divide(long a, long b) {
-<span class="fc" id="L158">        return BigDecimal.valueOf(a).divide(BigDecimal.valueOf(b), mathContext);</span>
+<span class="nc" id="L158">        return BigDecimal.valueOf(a).divide(BigDecimal.valueOf(b), mathContext);</span>
     }
 
     public static BigDecimal divide(double a, long b) {
@@ -191,7 +191,7 @@ import java.math.RoundingMode;
     }
 
     public static boolean isZero(BigDecimal a) {
-<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        return a.compareTo(BigDecimal.ZERO) == 0;</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        return a.compareTo(BigDecimal.ZERO) == 0;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>

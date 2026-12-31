@@ -80,60 +80,59 @@ import static org.cardanofoundation.rewards.calculation.util.BigNumberUtils.divi
 <span class="nc" id="L80">        BigInteger pledge = pool.getPledge();</span>
 <span class="nc bnc" id="L81" title="All 4 branches missed.">        BigInteger optimal = pool.getBlockCount() == 0 || owners.compareTo(pledge) &lt; 0 ? ZERO</span>
 <span class="nc" id="L82">                : maximum(pot, circulation, stake, pledge);</span>
-<span class="nc bnc" id="L83" title="All 2 branches missed.">        Ratio performance = stake.signum() == 0 ? Ratio.ZERO</span>
-<span class="nc" id="L84">                : Ratio.of(activeStake.multiply(valueOf(pool.getBlockCount())),</span>
-<span class="nc" id="L85">                           stake.multiply(valueOf(Math.max(1, totalBlocks))));</span>
-<span class="nc" id="L86">        BigInteger reward = performance.multiplyAndFloor(optimal);</span>
+<span class="nc" id="L83">        Ratio performance = PoolRewardsCalculation.poolPerformance(stake, activeStake,</span>
+<span class="nc" id="L84">                pool.getBlockCount(), Math.max(1, totalBlocks));</span>
+<span class="nc" id="L85">        BigInteger reward = performance.multiplyAndFloor(optimal);</span>
 
-<span class="nc" id="L88">        BigInteger cost = pool.getFixedCost();</span>
-<span class="nc" id="L89">        Ratio margin = registeredMargin.apply(pool);</span>
-<span class="nc" id="L90">        checkMargin(margin);</span>
-<span class="nc bnc" id="L91" title="All 2 branches missed.">        if (protocolMajor &gt;= 12) {</span>
-<span class="nc" id="L92">            cost = cost.max(minPoolCost);</span>
-<span class="nc" id="L93">            margin = margin.max(minPoolMargin);</span>
+<span class="nc" id="L87">        BigInteger cost = pool.getFixedCost();</span>
+<span class="nc" id="L88">        Ratio margin = registeredMargin.apply(pool);</span>
+<span class="nc" id="L89">        checkMargin(margin);</span>
+<span class="nc bnc" id="L90" title="All 2 branches missed.">        if (protocolMajor &gt;= 12) {</span>
+<span class="nc" id="L91">            cost = cost.max(minPoolCost);</span>
+<span class="nc" id="L92">            margin = margin.max(minPoolMargin);</span>
         }
 
         // Floor each payout separately. Keep the uncapped stake in the denominator.
-<span class="nc" id="L97">        BigInteger remainder = reward.subtract(cost).max(ZERO);</span>
-<span class="nc" id="L98">        BigInteger nonMargin = margin.denominator().subtract(margin.numerator());</span>
-<span class="nc" id="L99">        BigInteger denominator = stake.multiply(margin.denominator());</span>
-<span class="nc" id="L100">        BigInteger ownerShare = stake.multiply(margin.numerator()).add(owners.multiply(nonMargin));</span>
-<span class="nc bnc" id="L101" title="All 2 branches missed.">        BigInteger operator = remainder.signum() == 0 ? reward</span>
-<span class="nc" id="L102">                : cost.add(remainder.multiply(ownerShare).divide(denominator));</span>
+<span class="nc" id="L96">        BigInteger remainder = reward.subtract(cost).max(ZERO);</span>
+<span class="nc" id="L97">        BigInteger nonMargin = margin.denominator().subtract(margin.numerator());</span>
+<span class="nc" id="L98">        BigInteger denominator = stake.multiply(margin.denominator());</span>
+<span class="nc" id="L99">        BigInteger ownerShare = stake.multiply(margin.numerator()).add(owners.multiply(nonMargin));</span>
+<span class="nc bnc" id="L100" title="All 2 branches missed.">        BigInteger operator = remainder.signum() == 0 ? reward</span>
+<span class="nc" id="L101">                : cost.add(remainder.multiply(ownerShare).divide(denominator));</span>
 
-<span class="nc" id="L104">        BigInteger unspendable = ZERO;</span>
-<span class="nc" id="L105">        String address = pool.getRewardAddress();</span>
-<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (!registeredAccounts.contains(address) || deregisteredAccounts.contains(address)</span>
-<span class="nc bnc" id="L107" title="All 2 branches missed.">                || lateDeregisteredAccounts.contains(address)) {</span>
-<span class="nc" id="L108">            unspendable = operator;</span>
-<span class="nc" id="L109">            operator = ZERO;</span>
+<span class="nc" id="L103">        BigInteger unspendable = ZERO;</span>
+<span class="nc" id="L104">        String address = pool.getRewardAddress();</span>
+<span class="nc bnc" id="L105" title="All 4 branches missed.">        if (!registeredAccounts.contains(address) || deregisteredAccounts.contains(address)</span>
+<span class="nc bnc" id="L106" title="All 2 branches missed.">                || lateDeregisteredAccounts.contains(address)) {</span>
+<span class="nc" id="L107">            unspendable = operator;</span>
+<span class="nc" id="L108">            operator = ZERO;</span>
         }
-<span class="nc" id="L111">        BigInteger memberNumerator = remainder.multiply(nonMargin);</span>
-<span class="nc" id="L112">        BigInteger distributed = operator;</span>
-<span class="nc" id="L113">        HashSet&lt;Reward&gt; members = new HashSet&lt;&gt;();</span>
-<span class="nc bnc" id="L114" title="All 2 branches missed.">        for (Delegator member : pool.getDelegators()) {</span>
-<span class="nc" id="L115">            String credential = member.getStakeAddress();</span>
-<span class="nc bnc" id="L116" title="All 2 branches missed.">            if (pool.getOwners().contains(credential)) {</span>
-<span class="nc" id="L117">                continue;</span>
+<span class="nc" id="L110">        BigInteger memberNumerator = remainder.multiply(nonMargin);</span>
+<span class="nc" id="L111">        BigInteger distributed = operator;</span>
+<span class="nc" id="L112">        HashSet&lt;Reward&gt; members = new HashSet&lt;&gt;();</span>
+<span class="nc bnc" id="L113" title="All 2 branches missed.">        for (Delegator member : pool.getDelegators()) {</span>
+<span class="nc" id="L114">            String credential = member.getStakeAddress();</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">            if (pool.getOwners().contains(credential)) {</span>
+<span class="nc" id="L116">                continue;</span>
             }
-<span class="nc bnc" id="L119" title="All 2 branches missed.">            BigInteger amount = remainder.signum() == 0 ? ZERO</span>
-<span class="nc" id="L120">                    : memberNumerator.multiply(member.getActiveStake()).divide(denominator);</span>
-<span class="nc bnc" id="L121" title="All 4 branches missed.">            if (deregisteredAccounts.contains(credential) || lateDeregisteredAccounts.contains(credential)) {</span>
-<span class="nc" id="L122">                unspendable = unspendable.add(amount);</span>
-<span class="nc" id="L123">                amount = ZERO;</span>
+<span class="nc bnc" id="L118" title="All 2 branches missed.">            BigInteger amount = remainder.signum() == 0 ? ZERO</span>
+<span class="nc" id="L119">                    : memberNumerator.multiply(member.getActiveStake()).divide(denominator);</span>
+<span class="nc bnc" id="L120" title="All 4 branches missed.">            if (deregisteredAccounts.contains(credential) || lateDeregisteredAccounts.contains(credential)) {</span>
+<span class="nc" id="L121">                unspendable = unspendable.add(amount);</span>
+<span class="nc" id="L122">                amount = ZERO;</span>
             }
-<span class="nc" id="L125">            members.add(Reward.builder().stakeAddress(credential).amount(amount).build());</span>
-<span class="nc" id="L126">            distributed = distributed.add(amount);</span>
-<span class="nc" id="L127">        }</span>
+<span class="nc" id="L124">            members.add(Reward.builder().stakeAddress(credential).amount(amount).build());</span>
+<span class="nc" id="L125">            distributed = distributed.add(amount);</span>
+<span class="nc" id="L126">        }</span>
 
-<span class="nc" id="L129">        return PoolRewardCalculationResult.builder()</span>
-<span class="nc" id="L130">                .epoch(pool.getEpoch()).poolId(pool.getPoolId()).rewardAddress(address)</span>
-<span class="nc" id="L131">                .poolOwnerStakeAddresses(pool.getOwners()).poolCost(cost)</span>
-<span class="nc" id="L132">                .poolMargin(divide(margin.numerator(), margin.denominator()))</span>
-<span class="nc" id="L133">                .apparentPoolPerformance(divide(performance.numerator(), performance.denominator()))</span>
-<span class="nc" id="L134">                .optimalPoolReward(optimal).poolReward(reward).operatorReward(operator)</span>
-<span class="nc" id="L135">                .memberRewards(members).distributedPoolReward(distributed)</span>
-<span class="nc" id="L136">                .unspendableEarnedRewards(unspendable).build();</span>
+<span class="nc" id="L128">        return PoolRewardCalculationResult.builder()</span>
+<span class="nc" id="L129">                .epoch(pool.getEpoch()).poolId(pool.getPoolId()).rewardAddress(address)</span>
+<span class="nc" id="L130">                .poolOwnerStakeAddresses(pool.getOwners()).poolCost(cost)</span>
+<span class="nc" id="L131">                .poolMargin(divide(margin.numerator(), margin.denominator()))</span>
+<span class="nc" id="L132">                .apparentPoolPerformance(divide(performance.numerator(), performance.denominator()))</span>
+<span class="nc" id="L133">                .optimalPoolReward(optimal).poolReward(reward).operatorReward(operator)</span>
+<span class="nc" id="L134">                .memberRewards(members).distributedPoolReward(distributed)</span>
+<span class="nc" id="L135">                .unspendableEarnedRewards(unspendable).build();</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.8.202204050719</span></div></body></html>
