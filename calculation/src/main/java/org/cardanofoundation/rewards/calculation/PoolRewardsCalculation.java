@@ -3,6 +3,7 @@ package org.cardanofoundation.rewards.calculation;
 import lombok.extern.slf4j.Slf4j;
 import org.cardanofoundation.rewards.calculation.config.NetworkConfig;
 import org.cardanofoundation.rewards.calculation.domain.*;
+import org.cardanofoundation.rewards.calculation.util.Ratio;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -27,18 +28,23 @@ public class PoolRewardsCalculation {
      * See Haskell implementation: https://github.com/input-output-hk/cardano-ledger/blob/64459cc87094331c79d11880e0a4c81b9a721ab0/eras/shelley/impl/src/Cardano/Ledger/Shelley/Rewards.hs#L87C32-L87C44
      */
     public static BigDecimal calculateApparentPoolPerformance(final BigInteger activePoolStake, final BigInteger totalActiveEpochStake, final int blocksMintedByPool, final int blocksMintedByStakePools, final BigDecimal decentralizationParam) {
-        BigDecimal poolStake = new BigDecimal(activePoolStake);
-        BigDecimal totalEpochStake = new BigDecimal(totalActiveEpochStake);
+        Ratio performance = apparentPoolPerformance(activePoolStake, totalActiveEpochStake,
+                blocksMintedByPool, blocksMintedByStakePools, decentralizationParam);
+        return divide(performance.numerator(), performance.denominator());
+    }
 
-        if (decentralizationParam.compareTo(BigDecimal.valueOf(0.8)) >= 0) {
-            return BigDecimal.ONE;
-        } else if (isZero(poolStake) || isZero(totalEpochStake)) {
-            return BigDecimal.ZERO;
-        } else {
-            final BigDecimal relativeBlocksCreatedInEpoch = divide(blocksMintedByPool, blocksMintedByStakePools);
-            final BigDecimal relativeActiveStake = divide(poolStake, totalEpochStake);
-            return divide(relativeBlocksCreatedInEpoch, relativeActiveStake);
+    private static Ratio apparentPoolPerformance(BigInteger poolStake, BigInteger activeStake,
+                                                 int poolBlocks, int totalBlocks, BigDecimal decentralization) {
+        return decentralization.compareTo(BigDecimal.valueOf(0.8)) >= 0
+                ? Ratio.ONE : poolPerformance(poolStake, activeStake, poolBlocks, totalBlocks);
+    }
+
+    static Ratio poolPerformance(BigInteger poolStake, BigInteger activeStake, int poolBlocks, int totalBlocks) {
+        if (poolStake.signum() == 0 || activeStake.signum() == 0) {
+            return Ratio.ZERO;
         }
+        return Ratio.of(activeStake.multiply(BigInteger.valueOf(poolBlocks)),
+                poolStake.multiply(BigInteger.valueOf(totalBlocks)));
     }
 
     /*
@@ -171,11 +177,10 @@ public class PoolRewardsCalculation {
         int optimalPoolCount = protocolParameters.getOptimalPoolCount();
         BigDecimal influenceParam = protocolParameters.getPoolOwnerInfluence();
 
-        // Calculate apparent pool performance
-        final BigDecimal apparentPoolPerformance =
-                PoolRewardsCalculation.calculateApparentPoolPerformance(poolStake, activeStakeInEpoch,
-                        blocksPoolHasMinted, totalBlocksInEpoch, decentralizationParameter);
-        poolRewardCalculationResult.setApparentPoolPerformance(apparentPoolPerformance);
+        // Keep the exact ratio for payout. A decimal approximation of 2/3 can lose a whole lovelace.
+        final Ratio performance = apparentPoolPerformance(poolStake, activeStakeInEpoch,
+                blocksPoolHasMinted, totalBlocksInEpoch, decentralizationParameter);
+        poolRewardCalculationResult.setApparentPoolPerformance(divide(performance.numerator(), performance.denominator()));
         // shelley-delegation.pdf 5.5.3
         //      "[...]the relative stake of the pool owner(s) (the amount of ada
         //      pledged during pool registration)"
@@ -199,7 +204,7 @@ public class PoolRewardsCalculation {
         poolRewardCalculationResult.setOptimalPoolReward(optimalPoolReward);
 
         // Step 9: Calculate pool reward as optimal pool reward * apparent pool performance
-        final BigInteger poolReward = PoolRewardsCalculation.calculatePoolReward(optimalPoolReward, apparentPoolPerformance);
+        final BigInteger poolReward = performance.multiplyAndFloor(optimalPoolReward);
         poolRewardCalculationResult.setPoolReward(poolReward);
 
         // Step 10: Calculate pool operator reward
